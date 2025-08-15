@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chase Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #FF6B6B, #FFD93D, #6BFF7C, #6B9BFF, #D96BFF);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 1rem;
+        }
+
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        canvas {
+            display: block;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            background-color: rgba(255, 255, 255, 0.9);
+            touch-action: none; /* Prevents default browser actions like scrolling */
+        }
+
+        #game-container {
+            position: relative;
+            max-width: 90vw;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        #game-message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 2rem;
+            background-color: rgba(255, 255, 255, 0.95);
+            border-radius: 1rem;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            color: #333;
+            z-index: 10;
+        }
+
+        #game-message-box button {
+            margin-top: 1rem;
+            padding: 0.75rem 1.5rem;
+            background: linear-gradient(45deg, #6B9BFF, #D96BFF);
+            color: white;
+            font-weight: bold;
+            border: none;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        #game-message-box button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        #score {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+            background: rgba(0,0,0,0.5);
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            z-index: 5;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="score">Score: 0</div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="game-message-box" class="hidden">
+            <h2 class="text-2xl font-bold mb-2">Game Over!</h2>
+            <p>Your score: <span id="final-score" class="font-bold">0</span></p>
+            <button id="restart-button">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Setup ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const messageBox = document.getElementById('game-message-box');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreSpan = document.getElementById('final-score');
+        const scoreElement = document.getElementById('score');
+
+        // Game state variables
+        let isGameOver = false;
+        let score = 0;
+        let gameTime = 0;
+        let gameSpeedMultiplier = 1;
+
+        // Game objects
+        const player = {
+            x: 0,
+            y: 0,
+            size: 30,
+            speed: 5,
+            color: '#6B9BFF'
+        };
+
+        const chaser = {
+            x: 0,
+            y: 0,
+            size: 40,
+            speed: 2,
+            color: '#FF6B6B'
+        };
+
+        // Player input tracking
+        let keys = {};
+        let touchStartPos = null;
+        let lastTouchPos = null;
+
+        // --- Game Functions ---
+
+        /**
+         * Resizes the canvas to fit the window and recenters the game objects.
+         */
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            const newSize = Math.min(container.clientWidth, container.clientHeight) * 0.95;
+            canvas.width = newSize;
+            canvas.height = newSize;
+
+            if (isGameOver) return;
+            
+            // Recenter player and chaser
+            player.x = canvas.width / 2 - player.size / 2;
+            player.y = canvas.height / 2 - player.size / 2;
+            chaser.x = 0;
+            chaser.y = 0;
+        }
+
+        /**
+         * Initializes or resets the game to its starting state.
+         */
+        function initGame() {
+            isGameOver = false;
+            score = 0;
+            gameTime = 0;
+            gameSpeedMultiplier = 1;
+            messageBox.classList.add('hidden');
+            
+            resizeCanvas();
+            
+            // Set initial positions
+            player.x = canvas.width / 2 - player.size / 2;
+            player.y = canvas.height / 2 - player.size / 2;
+            chaser.x = 0;
+            chaser.y = 0;
+
+            // Start the game loop
+            gameLoop();
+        }
+
+        /**
+         * Handles player movement based on keyboard input.
+         */
+        function handlePlayerMovement() {
+            const playerSpeed = player.speed;
+            if (keys['ArrowUp'] || keys['w']) player.y -= playerSpeed;
+            if (keys['ArrowDown'] || keys['s']) player.y += playerSpeed;
+            if (keys['ArrowLeft'] || keys['a']) player.x -= playerSpeed;
+            if (keys['ArrowRight'] || keys['d']) player.x += playerSpeed;
+
+            // Keep player within canvas bounds
+            player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+            player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+        }
+
+        /**
+         * Updates the chaser's position to follow the player.
+         */
+        function handleChaserMovement() {
+            const chaserSpeed = chaser.speed * gameSpeedMultiplier;
+            const dx = player.x - chaser.x;
+            const dy = player.y - chaser.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > 1) {
+                chaser.x += (dx / distance) * chaserSpeed;
+                chaser.y += (dy / distance) * chaserSpeed;
+            }
+        }
+
+        /**
+         * Checks for collision between the player and chaser.
+         * @returns {boolean} True if a collision occurred, false otherwise.
+         */
+        function checkCollision() {
+            return player.x < chaser.x + chaser.size &&
+                   player.x + player.size > chaser.x &&
+                   player.y < chaser.y + chaser.size &&
+                   player.y + player.size > chaser.y;
+        }
+        
+        /**
+         * Displays the game over message box.
+         */
+        function showGameOver() {
+            isGameOver = true;
+            finalScoreSpan.textContent = score;
+            messageBox.classList.remove('hidden');
+        }
+
+        /**
+         * Draws all game elements on the canvas.
+         */
+        function draw() {
+            // Clear the canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw chaser
+            ctx.fillStyle = chaser.color;
+            ctx.fillRect(chaser.x, chaser.y, chaser.size, chaser.size);
+
+            // Draw player
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+        }
+
+        /**
+         * The main update function for game logic.
+         */
+        function update(timestamp) {
+            if (isGameOver) {
+                return;
+            }
+
+            // Update score based on time
+            gameTime++;
+            if (gameTime % 60 === 0) { // Update score every second
+                score++;
+                scoreElement.textContent = `Score: ${score}`;
+            }
+
+            // Increase speed every 10 seconds
+            if (gameTime % 600 === 0) {
+                gameSpeedMultiplier += 0.1;
+            }
+
+            handlePlayerMovement();
+            handleChaserMovement();
+
+            if (checkCollision()) {
+                showGameOver();
+            }
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        /**
+         * The main game loop function.
+         */
+        function gameLoop(timestamp) {
+            update(timestamp);
+        }
+
+        // --- Event Listeners ---
+
+        // Keyboard input for desktop
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+        
+        // Touch input for mobile devices
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            touchStartPos = { x: touch.clientX, y: touch.clientY };
+            lastTouchPos = touchStartPos;
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            if (!lastTouchPos) return;
+
+            const dx = touch.clientX - lastTouchPos.x;
+            const dy = touch.clientY - lastTouchPos.y;
+
+            player.x += dx;
+            player.y += dy;
+
+            // Keep player within canvas bounds
+            player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+            player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+
+            lastTouchPos = { x: touch.clientX, y: touch.clientY };
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', () => {
+            touchStartPos = null;
+            lastTouchPos = null;
+        });
+
+        // Restart button click
+        restartButton.addEventListener('click', () => {
+            initGame();
+        });
+
+        // Resize event
+        window.addEventListener('resize', resizeCanvas);
+
+        // Start the game when the window loads
+        window.onload = function() {
+            initGame();
+        };
+
+    </script>
+</body>
+</html>
